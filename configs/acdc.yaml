@@ -1,0 +1,96 @@
+# ============================================================
+# ETC-MoE — ACDC Training Configuration
+# ============================================================
+
+# ─── Data ────────────────────────────────────────────────────
+data:
+  dataset       : acdc
+  root          : /data/ACDC                # adjust to your path
+  trust_maps    : /data/ACDC/trust_maps     # precomputed by scripts/precompute_topology.py
+  image_size    : 224
+  n_classes     : 4                         # background, RV, Myo, LV
+  num_workers   : 4
+  pin_memory    : true
+
+# ─── Model ───────────────────────────────────────────────────
+model:
+  n_experts     : 3
+  in_ch         : 1
+  K             : 4
+  base_ch       : 32
+  proj_d        : 128
+  bank_size     : 4096
+  df            : 128
+
+# ─── Teacher (Phase 0) ───────────────────────────────────────
+teacher:
+  base_ch       : 32
+  df            : 128
+  epochs        : 50
+  lr            : 1.0e-3
+  batch_size    : 8
+  checkpoint    : checkpoints/teacher_acdc.pth
+
+# ─── Training phases ─────────────────────────────────────────
+training:
+  batch_size    : 4
+  total_epochs  : 300
+
+  phase1:
+    epochs      : 50          # warm-up: Evidential only
+    lr          : 1.0e-3
+    lambda_kl   : 0.0         # annealed 0→1 over phase1
+
+  phase2:
+    start_epoch : 51
+    end_epoch   : 150         # Projector + Scorer active
+    lr          : 5.0e-4
+    lambda1     : 0.5         # Topo-NCE weight (ramped)
+    lambda2     : 0.3         # KD weight (ramped)
+    ramp_epochs : 100
+
+  phase3:
+    start_epoch : 151
+    end_epoch   : 300         # Gate unfrozen
+    lr          : 1.0e-4
+    lambda1     : 0.5
+    lambda2     : 0.3
+
+# ─── Loss ────────────────────────────────────────────────────
+loss:
+  kd_alpha      : 1.0         # Level 1 (response) weight
+  kd_beta       : 0.5         # Level 2 (feature)  weight
+  kd_gamma      : 0.5         # Level 3 (relational) weight
+  topo_nce_temp : 0.1         # Topo-NCE temperature κ
+
+# ─── Memory Bank ────────────────────────────────────────────
+memory_bank:
+  size          : 4096
+  momentum      : 0.999
+  quality_thresh: 0.8
+  tda_threshold : 0.5         # T_bar < this → blacklist
+
+# ─── Optimiser ──────────────────────────────────────────────
+optimiser:
+  type          : adamw
+  weight_decay  : 1.0e-4
+  scheduler     : cosine
+
+# ─── Checkpointing ──────────────────────────────────────────
+checkpoint:
+  dir           : checkpoints/acdc
+  save_every    : 10          # epochs
+  keep_best     : true        # keep best val DSC
+  resume        : null        # set to path to resume
+
+# ─── Logging ────────────────────────────────────────────────
+logging:
+  use_wandb     : false
+  project       : etc_moe
+  run_name      : acdc_full
+
+# ─── Hardware ───────────────────────────────────────────────
+hardware:
+  gpus          : [0]         # list of GPU IDs; [0,1] for multi-GPU
+  mixed_precision: true        # torch.cuda.amp
+  seed          : 42

@@ -1,0 +1,88 @@
+# ============================================================
+# ETC-MoE — M&Ms Cross-Vendor Configuration
+# Inherits ACDC architecture; extends with multi-vendor data
+# ============================================================
+
+data:
+  dataset       : mms
+  root          : /data/MMs                 # adjust to your path
+  trust_maps    : /data/MMs/trust_maps
+  image_size    : 224
+  n_classes     : 4
+  num_workers   : 4
+  pin_memory    : true
+  vendors       : null                      # null = all vendors; or ['Siemens','Philips']
+
+model:
+  n_experts     : 3
+  in_ch         : 1
+  K             : 4
+  base_ch       : 32
+  proj_d        : 128
+  bank_size     : 4096
+  df            : 128
+
+teacher:
+  base_ch       : 32
+  df            : 128
+  epochs        : 50
+  lr            : 1.0e-3
+  batch_size    : 8
+  checkpoint    : checkpoints/teacher_mms.pth
+
+training:
+  batch_size    : 4
+  total_epochs  : 300
+
+  phase1:
+    epochs      : 50
+    lr          : 1.0e-3
+    lambda_kl   : 0.0
+
+  phase2:
+    start_epoch : 51
+    end_epoch   : 150
+    lr          : 5.0e-4
+    lambda1     : 0.5
+    lambda2     : 0.3
+    ramp_epochs : 100
+
+  phase3:
+    start_epoch : 151
+    end_epoch   : 300
+    lr          : 1.0e-4
+    lambda1     : 0.5
+    lambda2     : 0.3
+
+loss:
+  kd_alpha      : 1.0
+  kd_beta       : 0.5
+  kd_gamma      : 0.5
+  topo_nce_temp : 0.1
+
+memory_bank:
+  size          : 4096
+  momentum      : 0.999
+  quality_thresh: 0.8
+  tda_threshold : 0.5
+
+optimiser:
+  type          : adamw
+  weight_decay  : 1.0e-4
+  scheduler     : cosine
+
+checkpoint:
+  dir           : checkpoints/mms
+  save_every    : 10
+  keep_best     : true
+  resume        : null
+
+logging:
+  use_wandb     : false
+  project       : etc_moe
+  run_name      : mms_crossvendor
+
+hardware:
+  gpus          : [0]
+  mixed_precision: true
+  seed          : 42
